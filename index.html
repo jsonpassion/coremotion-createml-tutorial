@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="에어팟 Core Motion 데이터 수집부터 Create ML 액티비티 분류 학습, Core ML 실시간 추론까지의 전체 파이프라인 튜토리얼">
+<title>Core Motion × Create ML 액티비티 분류 튜토리얼</title>
+<style>
+  :root{
+    --bg:#ffffff; --surface:#f7f9fb; --code-bg:#f2f5f8;
+    --line:#dfe5eb; --hair:rgba(20,24,28,.12);
+    --ink:#14181c; --ink-2:#3c444c; --mut:#6e777f;
+    --accent:#0eb4fc; --accent-text:#0a72a8; --accent-soft:#dbf1fd;
+    --ok:#2e9e6b; --warn:#c07a1a;
+    --sans:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI","Malgun Gothic",sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#101519; --surface:#171d23; --code-bg:#1a2229;
+      --line:#2a333c; --hair:rgba(232,237,242,.14);
+      --ink:#e6ecf1; --ink-2:#c3ccd4; --mut:#8b98a3;
+      --accent:#24b9f7; --accent-text:#5ccbff; --accent-soft:#0c2b3e;
+      --ok:#4dc98f; --warn:#e0a04a;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#101519; --surface:#171d23; --code-bg:#1a2229;
+    --line:#2a333c; --hair:rgba(232,237,242,.14);
+    --ink:#e6ecf1; --ink-2:#c3ccd4; --mut:#8b98a3;
+    --accent:#24b9f7; --accent-text:#5ccbff; --accent-soft:#0c2b3e;
+    --ok:#4dc98f; --warn:#e0a04a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  main{max-width:880px;margin:0 auto;padding:56px 24px 80px}
+  header.doc{margin-bottom:44px}
+  .eyebrow{font-size:13.5px;color:var(--accent-text);font-weight:600;margin:0 0 10px}
+  h1{font-size:30px;line-height:1.3;margin:0 0 14px;letter-spacing:-.01em;text-wrap:balance}
+  .lede{font-size:17px;color:var(--ink-2);margin:0;max-width:46em}
+  h2{font-size:20px;margin:56px 0 6px;letter-spacing:-.01em}
+  h2 .step{color:var(--accent-text);font-weight:700;margin-right:8px}
+  h3{font-size:16px;margin:30px 0 4px}
+  h2 + p, h3 + p{margin-top:8px}
+  p{color:var(--ink-2);margin:14px 0;max-width:46em}
+  ul,ol{color:var(--ink-2);max-width:46em;padding-left:1.4em}
+  li{margin:6px 0}
+  strong{color:var(--ink);font-weight:700}
+  code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);
+    border-radius:4px;padding:.1em .35em;overflow-wrap:anywhere}
+  a{color:var(--accent-text);text-decoration:none;border-bottom:1px solid var(--hair)}
+  a:hover,a:focus-visible{border-bottom-color:var(--accent-text)}
+  a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  figure{margin:26px 0;border:1px solid var(--line);border-radius:12px;
+    background:var(--bg);overflow-x:auto}
+  figure svg{display:block;min-width:760px;width:100%;height:auto;
+    color:var(--ink-2);font-family:var(--sans)}
+  figcaption{font-size:13.5px;color:var(--mut);line-height:1.6;
+    padding:12px 18px 14px;border-top:1px solid var(--hair)}
+
+  .box{fill:var(--surface);stroke:var(--line)}
+  .frame{fill:none;stroke:var(--line)}
+  .hl{fill:var(--accent-soft);stroke:var(--accent)}
+  .tt{fill:var(--ink);font-weight:700}
+  .tl{fill:var(--ink-2)}
+  .ts{fill:var(--mut)}
+  .ta{fill:var(--accent-text);font-weight:600}
+  .ln{stroke:var(--ink-2);fill:none;stroke-width:1.3}
+  .lnd{stroke:var(--mut);fill:none;stroke-width:1.2;stroke-dasharray:4 4}
+  .life{stroke:var(--line);stroke-width:1.2;stroke-dasharray:3 5}
+  .mk{fill:var(--ink-2)} .mkm{fill:var(--mut)}
+  .wave{stroke:var(--accent);fill:none;stroke-width:1.6}
+  .chip circle{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2}
+  .chip text{fill:var(--accent-text);font-weight:700;font-size:11px}
+
+  .table-wrap{overflow-x:auto;margin:22px 0;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;min-width:700px;font-size:13.8px;line-height:1.6}
+  th{font-size:12.5px;color:var(--mut);font-weight:600;text-align:left;
+    padding:12px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
+  td{padding:12px 14px;border-bottom:1px solid var(--hair);color:var(--ink-2);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td:first-child{color:var(--ink);font-weight:700;white-space:nowrap}
+  td code{white-space:nowrap}
+
+  pre.code{font-family:var(--mono);font-size:13px;line-height:1.8;background:var(--code-bg);
+    border:1px solid var(--line);border-radius:12px;padding:20px 22px;overflow-x:auto;
+    margin:22px 0;color:var(--ink)}
+  pre.code .kw{color:var(--accent-text);font-weight:600}
+  pre.code .cm{color:var(--mut)}
+  pre.code .st{color:var(--ok)}
+
+  .note{border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:10px;background:var(--surface);padding:14px 18px;margin:22px 0;
+    font-size:14.5px;color:var(--ink-2);max-width:none}
+  .note b{color:var(--ink)}
+
+  footer.doc{margin-top:64px;padding-top:20px;border-top:1px solid var(--hair);
+    font-size:13px;color:var(--mut);line-height:2}
+  footer.doc a{color:var(--mut)}
+  @media (prefers-reduced-motion: no-preference){ html{scroll-behavior:smooth} }
+</style>
+</head>
+<body>
+<main>
+<header class="doc">
+  <p class="eyebrow">Core Motion × Create ML, 실전 튜토리얼</p>
+  <h1>에어팟 센서로 머리 움직임 분류하기: 수집부터 실시간 캐릭터까지</h1>
+  <p class="lede">에어팟이 보내는 가속도·회전 신호를 모아 Create ML로 학습하고,
+  그 모델을 앱에 넣어 "끄덕"과 "도리도리"를 실시간으로 판별해 3D 캐릭터로 보여줍니다.
+  이 문서는 그 파이프라인 전체를 실제 동작하는 앱(CMHPClassifier)의 코드로 따라갑니다.</p>
+</header>
+
+<section>
+  <h2>먼저 답부터</h2>
+  <p>이 앱의 핵심은 단 하나의 흐름입니다. <strong>센서가 초당 25번 숫자 6개를 보내고,
+  50개가 쌓일 때마다 모델에게 "방금 2초 동안 무슨 동작이었나"를 묻습니다.</strong>
+  Core Motion은 숫자를 만들고, Create ML은 그 숫자의 패턴을 배우고,
+  Core ML은 배운 패턴을 앱 안에서 실행합니다. 세 프레임워크는 경쟁 관계가 아니라
+  한 컨베이어 벨트의 앞·중간·뒤 공정입니다.</p>
+
+  <figure>
+    <svg viewBox="0 0 940 300" role="img" aria-label="파이프라인 전체 지도. 에어팟 센서에서 Core Motion으로 샘플이 흐르고, 학습 단계에서는 CSV로 저장해 Create ML로 학습하며, 실행 단계에서는 슬라이딩 윈도우를 거쳐 Core ML 모델이 라벨을 내고 SceneKit 캐릭터가 움직인다.">
+      <defs>
+        <marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" class="mk"/>
+        </marker>
+      </defs>
+
+      <rect x="16" y="96" width="150" height="70" rx="10" class="box"/>
+      <text x="91" y="126" text-anchor="middle" font-size="12.5" class="tt">AirPods</text>
+      <text x="91" y="146" text-anchor="middle" font-size="10.5" class="ts">IMU 센서 (H1/H2)</text>
+
+      <rect x="216" y="96" width="180" height="70" rx="10" class="hl"/>
+      <text x="306" y="121" text-anchor="middle" font-size="12.5" class="tt">Core Motion</text>
+      <text x="306" y="139" text-anchor="middle" font-size="10" class="ts">CMHeadphoneMotionManager</text>
+      <text x="306" y="155" text-anchor="middle" font-size="10" class="ts">초당 25샘플 × 6채널</text>
+
+      <line x1="166" y1="131" x2="212" y2="131" class="ln" marker-end="url(#ar1)"/>
+
+      <!-- 학습 경로 -->
+      <rect x="470" y="20" width="200" height="64" rx="10" class="box"/>
+      <text x="570" y="45" text-anchor="middle" font-size="12" class="tt">CSV 데이터셋</text>
+      <text x="570" y="63" text-anchor="middle" font-size="10" class="ts">라벨별 폴더 + 세션 파일</text>
+      <rect x="724" y="20" width="200" height="64" rx="10" class="box"/>
+      <text x="824" y="45" text-anchor="middle" font-size="12" class="tt">Create ML</text>
+      <text x="824" y="63" text-anchor="middle" font-size="10" class="ts">Activity Classification 학습</text>
+      <line x1="396" y1="110" x2="466" y2="60" class="lnd" marker-end="url(#ar1)"/>
+      <text x="420" y="70" font-size="10" class="ts">학습할 때</text>
+      <line x1="670" y1="52" x2="720" y2="52" class="ln" marker-end="url(#ar1)"/>
+
+      <!-- 실행 경로 -->
+      <rect x="470" y="120" width="200" height="70" rx="10" class="box"/>
+      <text x="570" y="145" text-anchor="middle" font-size="12" class="tt">슬라이딩 윈도우</text>
+      <text x="570" y="163" text-anchor="middle" font-size="10" class="ts">MLMultiArray 6개 × 50칸</text>
+      <text x="570" y="179" text-anchor="middle" font-size="10" class="ts">가득 차면 예측 실행</text>
+      <rect x="724" y="120" width="200" height="70" rx="10" class="hl"/>
+      <text x="824" y="145" text-anchor="middle" font-size="12" class="tt">Core ML 모델</text>
+      <text x="824" y="163" text-anchor="middle" font-size="10" class="ts">label + 확률 + LSTM 상태</text>
+      <line x1="396" y1="140" x2="466" y2="150" class="ln" marker-end="url(#ar1)"/>
+      <text x="420" y="132" font-size="10" class="ts">실행할 때</text>
+      <line x1="670" y1="155" x2="720" y2="155" class="ln" marker-end="url(#ar1)"/>
+
+      <!-- 모델 파일 -->
+      <line x1="824" y1="84" x2="824" y2="116" class="lnd" marker-end="url(#ar1)"/>
+      <text x="836" y="104" font-size="10" class="ta">.mlmodel 내보내기</text>
+
+      <!-- 캐릭터 -->
+      <rect x="470" y="220" width="200" height="64" rx="10" class="box"/>
+      <text x="570" y="245" text-anchor="middle" font-size="12" class="tt">SceneKit 캐릭터</text>
+      <text x="570" y="263" text-anchor="middle" font-size="10" class="ts">attitude → 머리 회전</text>
+      <rect x="724" y="220" width="200" height="64" rx="10" class="box"/>
+      <text x="824" y="245" text-anchor="middle" font-size="12" class="tt">SwiftUI 상태 표시</text>
+      <text x="824" y="263" text-anchor="middle" font-size="10" class="ts">라벨 + 신뢰도 게이지</text>
+      <line x1="396" y1="152" x2="466" y2="245" class="ln" marker-end="url(#ar1)"/>
+      <line x1="824" y1="190" x2="824" y2="216" class="ln" marker-end="url(#ar1)"/>
+    </svg>
+    <figcaption>같은 Core Motion 스트림이 두 갈래로 쓰입니다. 학습할 때는 CSV로 저장해 Create ML에 먹이고,
+    실행할 때는 윈도우에 쌓아 Core ML 모델에 넣습니다. 자세(attitude)는 분류와 무관하게
+    캐릭터 회전에 바로 쓰이므로 세 번째 갈래로 빠집니다.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="step">1단계</span>Core Motion, 신호가 태어나는 곳</h2>
+  <p>에어팟(3세대, Pro, Max)에는 관성 센서(IMU)가 들어 있고,
+  <code>CMHeadphoneMotionManager</code>가 그 값을 초당 약 25회 iPhone으로 넘겨줍니다.
+  매 샘플은 <code>CMDeviceMotion</code> 객체 하나이고, 이 앱이 쓰는 필드는 세 가지입니다.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>필드</th><th>의미</th><th>이 앱에서의 용도</th></tr></thead>
+    <tbody>
+      <tr><td><code>userAcceleration</code></td>
+        <td>중력을 뺀 순수 가속도 (x, y, z). 머리를 "얼마나 세게" 움직였는지.</td>
+        <td>분류 특징 <code>AccX, AccY, AccZ</code></td></tr>
+      <tr><td><code>rotationRate</code></td>
+        <td>축별 회전 속도 rad/s. 도리도리는 y축, 끄덕임은 x축이 크게 흔들립니다.</td>
+        <td>분류 특징 <code>RotX, RotY, RotZ</code></td></tr>
+      <tr><td><code>attitude</code></td>
+        <td>기준 좌표계 대비 현재 머리의 절대 자세 (회전 행렬).</td>
+        <td>분류에는 안 쓰고, 캐릭터 머리 회전에 직접 사용</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>여기서 설계 감각 하나가 갈립니다. <strong>"어떤 자세인가"는 attitude가, "어떤 동작인가"는
+  가속도와 회전 속도가 말해줍니다.</strong> 동작 분류에 attitude를 넣으면 "고개를 왼쪽으로 튼 채
+  끄덕이기"처럼 시작 자세가 다른 같은 동작을 다른 데이터로 배우게 되어 오히려 일반화가 나빠집니다.</p>
+
+  <pre class="code"><span class="cm">// 업데이트 시작. 권한이 .notDetermined면 이 호출 자체가 허가 대화상자를 띄웁니다.</span>
+motionManager.startDeviceMotionUpdates(to: .main) { [<span class="kw">weak</span> <span class="kw">self</span>] deviceMotion, error <span class="kw">in</span>
+    <span class="kw">guard let self</span>, <span class="kw">let</span> deviceMotion <span class="kw">else</span> { <span class="kw">return</span> }
+    <span class="kw">self</span>.handleMotion(deviceMotion)   <span class="cm">// 윈도우 적재 + 캐릭터 회전</span>
+}</pre>
+
+  <div class="note"><b>권한 체크리스트.</b> Info.plist에 <code>NSMotionUsageDescription</code>이 없으면
+  앱이 시작하자마자 죽습니다. 또 <code>CMHeadphoneMotionManager.authorizationStatus()</code>가
+  <code>.denied</code>면 버튼을 비활성화해서 사용자가 헛클릭하지 않게 해주는 편이 친절합니다.</div>
+</section>
+
+<section>
+  <h2><span class="step">2단계</span>학습 데이터 수집, 라벨이 폴더 이름이 됩니다</h2>
+  <p>Create ML의 Activity Classification 템플릿은 <strong>라벨별 폴더에 담긴 CSV 파일</strong>을 받습니다.
+  한 파일이 한 번의 레코딩 세션이고, 각 행이 한 샘플, 각 열이 특징 하나입니다.
+  이 모델은 <code>yay</code>(끄덕)와 <code>nay</code>(도리도리) 두 라벨로 학습했습니다.</p>
+
+  <pre class="code">TrainingData/
+├── yay/                 <span class="cm">← 폴더 이름이 곧 라벨</span>
+│   ├── session_01.csv   <span class="cm">← 끄덕임 한 세션 (수백 행)</span>
+│   └── session_02.csv
+└── nay/
+    ├── session_01.csv
+    └── session_02.csv
+
+<span class="cm"># CSV 열 = 실행 때 모델에 넣을 특징과 정확히 같은 이름·순서</span>
+AccX,AccY,AccZ,RotX,RotY,RotZ
+-0.0021,0.0134,-0.0087,0.0412,1.2033,0.0655
+...</pre>
+
+  <p>수집할 때 품질을 좌우하는 것은 양보다 <strong>다양성과 경계 구간 처리</strong>입니다.</p>
+  <ul>
+    <li><strong>속도와 강도를 섞어서</strong> 녹음합니다. 천천히 끄덕, 빠르게 끄덕, 크게, 작게.</li>
+    <li><strong>세션 앞뒤의 정지 구간은 잘라냅니다.</strong> "끄덕" 파일 앞뒤에 가만히 있는 3초가 붙어 있으면
+    모델은 정지 상태도 끄덕이라고 배웁니다.</li>
+    <li>동작이 아닌 시간이 길다면 <strong>idle 같은 제3의 라벨을 따로 수집</strong>하는 것이 정석입니다.
+    이 앱은 두 라벨뿐이라 대신 신뢰도 문턱값으로 "모르겠음"을 처리합니다 (5단계).</li>
+    <li>한 라벨당 <strong>세션 여러 개 × 몇 분</strong>이면 이 정도 문제에는 충분합니다.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="step">3단계</span>Create ML 학습, 파라미터는 사실상 두 개</h2>
+  <p>Create ML 앱에서 Activity Classification 프로젝트를 만들고 폴더를 끌어다 놓으면
+  나머지는 거의 자동입니다. 내부적으로는 합성곱 + LSTM 구조가 만들어지는데,
+  직접 정해야 하는 값은 사실상 둘입니다.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>파라미터</th><th>이 모델의 값</th><th>정하는 기준</th></tr></thead>
+    <tbody>
+      <tr><td>Prediction Window</td><td><code>50</code></td>
+        <td>한 번 판단에 쓸 샘플 수. 25Hz × 2초 = 50. <strong>동작 한 사이클이 온전히 담기는 길이</strong>가 기준입니다.
+        짧으면 문맥이 부족하고, 길면 반응이 굼떠집니다.</td></tr>
+      <tr><td>Max Iterations</td><td><code>20</code></td>
+        <td>학습 반복 횟수. 검증 정확도가 계속 오르는 중에 끝나면 늘립니다.</td></tr>
+      <tr><td>Features</td><td><code>AccX…RotZ</code> 6개</td>
+        <td>CSV 열 이름에서 자동 인식. 이 이름들이 그대로 모델 입력 이름이 됩니다.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>학습이 끝나면 <code>.mlmodel</code>(또는 <code>.mlpackage</code>)로 내보내 Xcode 프로젝트에 넣습니다.
+  Xcode가 파일 이름으로 Swift 클래스를 자동 생성합니다. 이 프로젝트에서는 모델 이름이
+  <code>nayay</code>라서 <code>nayay()</code> 클래스가 생겼습니다.</p>
+
+  <div class="note"><b>여기가 가장 흔한 함정.</b> 내보낸 모델의 입력 이름·순서·윈도우 크기는
+  학습 CSV에 고정되어 있습니다. 앱 쪽 <code>predictionWindowSize</code>를 모델과 다르게 쓰면
+  차원 불일치로 예측이 실패합니다. 모델의 Metadata에서 <code>prediction_window: 50</code>을
+  확인하고 앱 상수와 맞추세요.</div>
+</section>
+
+<section>
+  <h2><span class="step">4단계</span>앱 통합, 슬라이딩 윈도우와 LSTM 상태</h2>
+  <p>실행 시점의 핵심 자료구조는 <strong>특징당 하나씩, 50칸짜리 <code>MLMultiArray</code> 6개</strong>입니다.
+  샘플이 올 때마다 6개 배열의 같은 인덱스에 값을 쓰고, 50칸이 차면 예측을 돌리고 인덱스를 0으로 되감습니다.</p>
+
+  <figure>
+    <svg viewBox="0 0 920 330" role="img" aria-label="실시간 추론 시퀀스. 센서 콜백이 25Hz로 윈도우에 샘플을 쓰고, 50번째 샘플에서 예측이 실행되어 라벨과 확률, LSTM 상태가 반환된다. LSTM 상태는 다음 예측의 입력으로 되돌아간다.">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" class="mk"/>
+        </marker>
+      </defs>
+
+      <rect x="30" y="16" width="170" height="48" rx="9" class="box"/>
+      <text x="115" y="38" text-anchor="middle" font-size="12.5" class="tt">센서 콜백</text>
+      <text x="115" y="55" text-anchor="middle" font-size="10" class="ts">25Hz, 메인 큐</text>
+      <rect x="330" y="16" width="200" height="48" rx="9" class="box"/>
+      <text x="430" y="38" text-anchor="middle" font-size="12.5" class="tt">윈도우 (직렬 큐)</text>
+      <text x="430" y="55" text-anchor="middle" font-size="10" class="ts">MLMultiArray 6 × 50</text>
+      <rect x="660" y="16" width="200" height="48" rx="9" class="hl"/>
+      <text x="760" y="38" text-anchor="middle" font-size="12.5" class="tt">nayay 모델</text>
+      <text x="760" y="55" text-anchor="middle" font-size="10" class="ts">Core ML</text>
+
+      <line x1="115" y1="64" x2="115" y2="300" class="life"/>
+      <line x1="430" y1="64" x2="430" y2="300" class="life"/>
+      <line x1="760" y1="64" x2="760" y2="300" class="life"/>
+
+      <line x1="115" y1="100" x2="426" y2="100" class="ln" marker-end="url(#ar2)"/>
+      <text x="270" y="91" text-anchor="middle" font-size="10.5" class="tl">샘플 1…49: 배열 [i]에 기록</text>
+      <g class="chip"><circle cx="135" cy="100" r="11"/><text x="135" y="104" text-anchor="middle">1</text></g>
+
+      <line x1="115" y1="146" x2="426" y2="146" class="ln" marker-end="url(#ar2)"/>
+      <text x="270" y="137" text-anchor="middle" font-size="10.5" class="tl">샘플 50: 윈도우가 가득 참</text>
+      <g class="chip"><circle cx="135" cy="146" r="11"/><text x="135" y="150" text-anchor="middle">2</text></g>
+
+      <line x1="430" y1="192" x2="756" y2="192" class="ln" marker-end="url(#ar2)"/>
+      <text x="593" y="183" text-anchor="middle" font-size="10.5" class="tl">prediction(AccX…RotZ, stateIn)</text>
+      <g class="chip"><circle cx="450" cy="192" r="11"/><text x="450" y="196" text-anchor="middle">3</text></g>
+
+      <line x1="760" y1="238" x2="434" y2="238" class="ln" marker-end="url(#ar2)"/>
+      <text x="593" y="229" text-anchor="middle" font-size="10.5" class="tl">label, labelProbability, stateOut</text>
+      <g class="chip"><circle cx="740" cy="238" r="11"/><text x="740" y="242" text-anchor="middle">4</text></g>
+
+      <path d="M 764 238 C 830 238 830 192 764 192" class="lnd" marker-end="url(#ar2)"/>
+      <text x="852" y="219" font-size="10" class="ts">stateOut →</text>
+      <text x="852" y="234" font-size="10" class="ts">다음 stateIn</text>
+
+      <line x1="430" y1="282" x2="119" y2="282" class="ln" marker-end="url(#ar2)"/>
+      <text x="270" y="273" text-anchor="middle" font-size="10.5" class="tl">인덱스 0으로 되감고 계속 수집</text>
+      <g class="chip"><circle cx="450" cy="282" r="11"/><text x="450" y="286" text-anchor="middle">5</text></g>
+    </svg>
+    <figcaption>점선 화살표는 윈도우가 겹치지 않고 이어질 때의 계약입니다.
+    LSTM 상태(<code>stateOut</code>)를 다음 호출의 <code>stateIn</code>으로 되돌려주면 모델은
+    2초 윈도우 하나가 아니라 <strong>윈도우들의 연속</strong>을 기억하며 판단합니다.
+    단, 아래에서 다룰 슬라이딩 윈도우처럼 구간이 겹치는 방식에서는 이 되돌림을 쓰지 않고
+    매번 초기 상태로 판정합니다.</figcaption>
+  </figure>
+
+  <pre class="code"><span class="cm">// 샘플 적재는 직렬 큐에서. 동시 큐를 쓰면 인덱스와 배열 쓰기가 레이스합니다.</span>
+predictionQueue.async {
+    <span class="kw">let</span> index = <span class="kw">self</span>.currentIndexInPredictionWindow
+    <span class="kw">self</span>.rotX[index] = rotationRate.x <span class="kw">as</span> NSNumber
+    <span class="cm">// … rotY, rotZ, accX, accY, accZ 동일 …</span>
+    <span class="kw">self</span>.currentIndexInPredictionWindow += 1
+
+    <span class="kw">if self</span>.currentIndexInPredictionWindow == ModelConstants.predictionWindowSize {
+        <span class="kw">self</span>.activityPrediction()          <span class="cm">// label + 확률 + stateOut</span>
+        <span class="kw">self</span>.currentIndexInPredictionWindow = 0
+    }
+}</pre>
+
+  <p>스레딩 규칙은 한 줄로 요약됩니다. <strong>쓰기(적재·예측)는 직렬 큐 하나에서,
+  UI 갱신은 메인 큐에서.</strong> 이 앱의 초기 버전은 <code>DispatchQueue.global()</code>
+  (동시 큐)에 적재를 던졌는데, 콜백이 몰리면 두 블록이 같은 인덱스에 동시에 쓰는
+  데이터 레이스가 생깁니다. 증상은 "가끔 이상한 예측"이라서 원인을 찾기 어려운 부류의 버그입니다.</p>
+
+  <h3>반응이 느리다면: 슬라이딩 윈도우</h3>
+  <p>윈도우가 가득 차야만 예측한다면 라벨은 최악의 경우 <strong>2초 늦게</strong> 반응합니다.
+  이를 줄이는 표준 기법이 슬라이딩 윈도우입니다. 샘플을 링 버퍼에 계속 쌓고,
+  매번 전체 윈도우를 기다리는 대신 <strong>일정 간격(stride)마다 "최근 50개"를 잘라</strong>
+  예측을 돌립니다. stride를 10으로 잡으면 25Hz 기준 0.4초마다 새 판정이 나옵니다.</p>
+  <pre class="code"><span class="cm">// 링 버퍼가 한 번 차고 나면, 10샘플마다 최근 2초 구간으로 예측</span>
+<span class="kw">if</span> samplesSeen >= windowSize &amp;&amp; samplesSinceLastPrediction >= stride {
+    samplesSinceLastPrediction = 0
+    activityPrediction()   <span class="cm">// 링 버퍼를 시간 순으로 복사한 뒤 실행</span>
+}</pre>
+  <p>주의할 점 하나. 겹치는 윈도우는 시간적으로 연속된 구간이 아니므로
+  <strong>LSTM 상태 되돌림(<code>stateOut</code> → <code>stateIn</code>)과는 함께 쓸 수 없습니다.</strong>
+  상태 되돌림은 윈도우가 겹치지 않고 이어질 때 성립하는 계약입니다.
+  슬라이딩 방식에서는 매 예측마다 0으로 초기화한 상태를 넣어 각 윈도우를 독립적으로 판정합니다.
+  "상태의 연속성"과 "빠른 반응" 중 하나를 고르는 트레이드오프이고,
+  끄덕/도리도리처럼 한 윈도우 안에 동작이 온전히 담기는 문제라면 슬라이딩 쪽이 체감 품질이 좋습니다.</p>
+</section>
+
+<section>
+  <h2><span class="step">5단계</span>결과 해석과 캐릭터 렌더링</h2>
+  <h3>신뢰도로 "모르겠음" 만들기</h3>
+  <p>두 라벨짜리 분류기는 가만히 있어도 반드시 둘 중 하나를 답합니다.
+  그래서 <code>labelProbability</code>를 문턱값과 비교해, 확신이 낮으면
+  <code>unknown</code>으로 처리하는 층을 앱 쪽에 둡니다.</p>
+
+  <pre class="code"><span class="kw">let</span> probability = modelPrediction.labelProbability[label] ?? 0
+DispatchQueue.main.async {
+    <span class="kw">self</span>.confidence = probability.isNaN ? 0 : probability
+    <span class="kw">self</span>.activity = <span class="kw">self</span>.confidence >= 0.6    <span class="cm">// 문턱값</span>
+        ? HeadActivity(label: label)          <span class="cm">// "yay" → .nod, "nay" → .shake</span>
+        : .unknown
+}</pre>
+
+  <h3>attitude를 SceneKit 좌표로</h3>
+  <p>캐릭터 머리는 분류 결과가 아니라 <strong>매 샘플의 attitude로 직접</strong> 돌립니다.
+  그래서 분류가 2초에 한 번이어도 캐릭터는 초당 25번 부드럽게 움직입니다.
+  Core Motion과 SceneKit은 축 방향이 달라 회전 행렬의 축을 재배열하고,
+  거울처럼 마주 보도록 x축을 뒤집습니다.</p>
+
+  <pre class="code"><span class="kw">let</span> rotation = float4x4(rotationMatrix: deviceMotion.attitude.rotationMatrix)
+headNode?.simdTransform = mirrorTransform * rotation * referenceFrame</pre>
+
+  <p>마지막 항 <code>referenceFrame</code>은 "기준 리셋" 버튼의 정체입니다.
+  누르는 순간의 자세의 역행렬을 저장해 두고 계속 곱해주면, 그 자세가 새로운 정면이 됩니다.
+  사용자가 소파에 비스듬히 기대 있어도 캐릭터는 정면을 보게 만드는 장치입니다.</p>
+</section>
+
+<section>
+  <h2>흔한 실수 모음</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>증상</th><th>원인</th><th>처방</th></tr></thead>
+    <tbody>
+      <tr><td>예측이 항상 실패</td>
+        <td>앱의 윈도우 크기·특징 이름이 모델과 불일치</td>
+        <td>모델 Metadata의 <code>prediction_window</code>, <code>features</code>와 앱 상수를 맞춤</td></tr>
+      <tr><td>정확도가 이유 없이 낮음</td>
+        <td><code>stateOut</code>을 다음 <code>stateIn</code>으로 되돌리지 않음</td>
+        <td>예측 직후 <code>stateOutput = modelPrediction.stateOut</code></td></tr>
+      <tr><td>가끔 엉뚱한 예측</td>
+        <td>동시 큐에서 윈도우 적재 → 데이터 레이스</td>
+        <td>적재·예측을 직렬 큐 하나로 몰기</td></tr>
+      <tr><td>정지 상태를 동작으로 판정</td>
+        <td>학습 CSV 앞뒤의 정지 구간, 또는 idle 라벨 부재</td>
+        <td>경계 구간 트리밍 + 신뢰도 문턱값 또는 idle 라벨 추가</td></tr>
+      <tr><td>시작하자마자 크래시</td>
+        <td><code>NSMotionUsageDescription</code> 누락</td>
+        <td>Info.plist에 사용 사유 문자열 추가</td></tr>
+      <tr><td>UI가 버벅임</td>
+        <td>25Hz 콜백마다 <code>@Published</code> 갱신</td>
+        <td>값이 실제로 바뀔 때만, 예측 주기에서만 발행</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>정리</h2>
+  <p>센서(Core Motion)가 초당 25번 6개의 숫자를 만들고, 그 숫자를 라벨별 CSV로 모아
+  Create ML에 학습시키면 <code>.mlmodel</code> 하나가 나옵니다. 앱은 같은 6개의 숫자를
+  50칸 윈도우에 쌓다가 가득 찰 때마다 모델에게 묻고, LSTM 상태를 되돌려주며,
+  신뢰도가 문턱을 넘을 때만 답을 채택합니다. 캐릭터는 이 판정과 별개로
+  attitude를 받아 매 샘플 부드럽게 움직입니다. 파이프라인의 어느 칸을 갈아 끼워도
+  구조는 그대로입니다 — 라벨을 늘리든, 손목의 Apple Watch로 바꾸든, 소리 분류로 바꾸든.</p>
+</section>
+
+<footer class="doc">
+  근거 문서:
+  <a href="https://developer.apple.com/documentation/coremotion/cmheadphonemotionmanager">CMHeadphoneMotionManager</a>,
+  <a href="https://developer.apple.com/documentation/coremotion/cmdevicemotion">CMDeviceMotion</a>,
+  <a href="https://developer.apple.com/documentation/createml/mlactivityclassifier">MLActivityClassifier</a>,
+  <a href="https://developer.apple.com/documentation/coreml">Core ML</a>,
+  <a href="https://developer.apple.com/videos/play/wwdc2019/426/">WWDC19 · Building Activity Classification Models in Create ML</a>
+</footer>
+</main>
+</body>
+</html>
