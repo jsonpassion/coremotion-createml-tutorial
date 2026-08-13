@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>키노트 — 에어팟 센서로 머리 움직임 분류하기</title>
+<meta name="description" content="Core Motion과 Create ML 액티비티 분류 파이프라인을 발표 형식으로 정리한 키노트입니다.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%230eb4fc%22/><circle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23ffffff%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Serif+KR:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+:root {
+  --white: #ffffff;
+  --surface: #f7f9fb;
+  --surface-2: #eef2f6;
+  --line-2: #dfe5eb;
+  --gray-mid: #8b959e;
+  --gray: #6e777f;
+  --ink-3: #5b646d;
+  --ink-2: #3c444c;
+  --ink: #14181c;
+  --accent: #0eb4fc;
+  --accent-deep: #0a72a8;
+  --accent-soft: #dbf1fd;
+  --hairline: rgba(20, 24, 28, 0.12);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    system-ui, "Apple SD Gothic Neo", sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif KR", Georgia, "Apple SD Gothic Neo", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  line-height: 1.6;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.deck { height: 100%; display: flex; flex-direction: column; }
+
+/* 슬라이드 무대 */
+.stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: clamp(0.75rem, 2vw, 2rem); }
+.slide {
+  display: none;
+  width: min(100%, 68rem);
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  background: var(--white);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: clamp(1.5rem, 4.5vw, 4rem) clamp(1.75rem, 5vw, 4.5rem);
+  overflow: auto;
+}
+.slide.on { display: flex; flex-direction: column; }
+
+.slide-label {
+  font-family: var(--font-sans);
+  font-size: clamp(0.75rem, 1.3vw, 0.9375rem);
+  font-weight: 500;
+  color: var(--gray);
+  margin: 0 0 0.9rem;
+}
+.slide-label .n { color: var(--gray-mid); margin-right: 0.6rem; font-variant-numeric: tabular-nums; }
+.slide h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.75rem, 4.6vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.16;
+  color: var(--ink);
+  margin: 0 0 1rem;
+  max-width: 24ch;
+}
+.slide h2 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.35rem, 3vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  margin: 0 0 1.1rem;
+  max-width: 26ch;
+}
+.slide p { margin: 0 0 0.9em; font-size: clamp(0.95rem, 1.75vw, 1.25rem); color: var(--ink-2); max-width: 44rem; }
+.slide .dim { color: var(--ink-3); }
+.slide code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--surface);
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+}
+.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+
+/* 타이틀 슬라이드 */
+.title-slide .kicker {
+  font-family: var(--font-sans);
+  font-size: clamp(0.85rem, 1.5vw, 1.0625rem);
+  font-weight: 500;
+  color: var(--accent-deep);
+  margin-bottom: 1.2rem;
+}
+.title-meta {
+  margin-top: auto;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--hairline);
+  font-family: var(--font-sans);
+  font-size: clamp(0.8rem, 1.4vw, 1rem);
+  color: var(--ink-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 2.5rem;
+}
+
+/* 목록 */
+.bullets { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.bullets li {
+  padding: clamp(0.6rem, 1.4vw, 0.95rem) 0;
+  border-top: 1px solid var(--hairline);
+  font-size: clamp(0.95rem, 1.75vw, 1.25rem);
+}
+.bullets li:last-child { border-bottom: 1px solid var(--hairline); }
+.bullets b { display: block; font-family: var(--font-sans); font-weight: 600; color: var(--ink); font-size: clamp(0.95rem, 1.7vw, 1.1875rem); margin-bottom: 0.15rem; }
+.bullets span { color: var(--ink-2); font-size: clamp(0.875rem, 1.55vw, 1.125rem); }
+
+/* 2열 비교 */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.8rem, 2vw, 1.5rem); margin-top: 0.5rem; }
+.duo .cell { background: var(--surface); border-radius: 10px; padding: clamp(0.9rem, 2vw, 1.5rem); }
+.duo .cell.hi { background: var(--accent-soft); }
+.duo .cell h3 { font-family: var(--font-sans); font-size: clamp(0.95rem, 1.7vw, 1.1875rem); font-weight: 600; color: var(--ink); margin: 0 0 0.5rem; }
+.duo .cell p { font-size: clamp(0.85rem, 1.5vw, 1.0625rem); margin-bottom: 0.5em; }
+.duo .cell p:last-child { margin-bottom: 0; }
+
+/* 표 */
+.kv { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: clamp(0.85rem, 1.55vw, 1.125rem); }
+.kv th {
+  text-align: left; font-family: var(--font-sans); font-weight: 500;
+  font-size: clamp(0.75rem, 1.3vw, 0.9375rem); color: var(--gray);
+  padding: 0 1rem 0.5rem 0; border-bottom: 1px solid rgba(20,24,28,0.24); white-space: nowrap;
+}
+.kv td { padding: clamp(0.5rem, 1.3vw, 0.8rem) 1rem clamp(0.5rem, 1.3vw, 0.8rem) 0; border-bottom: 1px solid var(--hairline); vertical-align: top; color: var(--ink-2); }
+.kv td:first-child { font-family: var(--font-sans); font-weight: 600; color: var(--ink); white-space: nowrap; }
+.kv tr:last-child td { border-bottom: none; }
+
+/* 코드 */
+.slide pre {
+  margin: 0.6rem 0 0;
+  padding: clamp(0.8rem, 1.8vw, 1.2rem) clamp(0.9rem, 2vw, 1.4rem);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: clamp(0.68rem, 1.35vw, 0.9375rem);
+  line-height: 1.7;
+  color: var(--ink);
+}
+.slide pre .c-dim { color: var(--gray); }
+
+/* 도표 */
+.slide svg { display: block; width: 100%; height: auto; margin-top: 0.5rem; }
+.slide svg text { font-family: var(--font-sans); fill: var(--ink-2); }
+.d-t { font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.d-n { font-size: 11.5px; fill: var(--gray); }
+.d-code { font-family: var(--font-mono); font-size: 11.5px; fill: var(--ink-3); }
+.d-box { fill: var(--white); stroke: var(--line-2); stroke-width: 1; }
+.d-box-2 { fill: var(--surface); stroke: none; }
+.d-box-oat { fill: var(--accent-soft); stroke: none; }
+.d-dark { fill: var(--ink); }
+.d-on-dark { fill: var(--white); }
+.d-on-dark-2 { fill: var(--gray-mid); }
+.d-line { stroke: var(--gray); stroke-width: 1.2; fill: none; }
+
+/* 마무리 슬라이드 */
+.end-slide .grow p { font-size: clamp(1.05rem, 2.2vw, 1.5rem); max-width: 40rem; }
+
+/* 하단 컨트롤 */
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem clamp(1rem, 3vw, 2rem) 0.9rem;
+  font-family: var(--font-sans);
+}
+.hud-left { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
+.hud-title { font-size: 0.875rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-right { display: flex; align-items: center; gap: 0.8rem; }
+.hud-count { font-size: 0.875rem; color: var(--gray); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud button {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid rgba(20,24,28,0.24);
+  border-radius: 8px;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.hud button:hover { background: var(--ink); color: var(--white); }
+.hud a { font-size: 0.875rem; color: var(--ink-3); }
+.progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); width: 0; transition: width 0.2s; }
+
+@media (max-width: 700px) {
+  .slide { aspect-ratio: auto; height: 100%; }
+  .duo { grid-template-columns: 1fr; }
+  .hud-title { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .progress { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="progress" id="progress"></div>
+
+<div class="deck">
+<div class="stage">
+
+  <!-- 1. 타이틀 -->
+  <section class="slide title-slide on">
+    <div class="grow">
+      <p class="kicker">Core Motion과 Create ML, 실전 파이프라인</p>
+      <h1>에어팟 센서로 머리 움직임 분류하기</h1>
+      <p class="dim">데이터 수집부터 실시간 캐릭터 렌더링까지, 동작하는 앱 하나를 관통하는 흐름</p>
+    </div>
+    <div class="title-meta">
+      <span>CMHPClassifier 사례 연구</span>
+      <span>Apple Developer Academy 2026</span>
+    </div>
+  </section>
+
+  <!-- 2. 무엇을 만드는가 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">01</span>무엇을 만드는가</p>
+    <h2>끄덕임과 도리도리를 실시간으로 판별하는 앱</h2>
+    <div class="grow">
+      <ul class="bullets">
+        <li><b>입력</b><span>에어팟 관성 센서가 보내는 가속도와 회전 신호, 초당 25샘플</span></li>
+        <li><b>판단</b><span>Create ML로 학습한 액티비티 분류 모델이 직전 2초의 동작을 판별</span></li>
+        <li><b>출력</b><span>3D 캐릭터가 사용자의 머리를 따라 움직이고, 판정 라벨과 신뢰도가 표시</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. 세 프레임워크 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">02</span>역할 분담</p>
+    <h2>세 프레임워크는 한 컨베이어 벨트의 세 공정입니다</h2>
+    <div class="grow">
+      <table class="kv">
+        <thead><tr><th>프레임워크</th><th>공정</th><th>산출물</th></tr></thead>
+        <tbody>
+          <tr><td>Core Motion</td><td>센서 값을 초당 25회 전달합니다</td><td>가속도, 회전 속도, 자세</td></tr>
+          <tr><td>Create ML</td><td>라벨이 붙은 CSV에서 동작 패턴을 학습합니다</td><td>.mlmodel 파일</td></tr>
+          <tr><td>Core ML</td><td>학습된 모델을 기기 안에서 실행합니다</td><td>라벨과 확률</td></tr>
+        </tbody>
+      </table>
+      <p class="dim" style="margin-top:1.2rem;">경쟁 관계가 아니라 같은 파이프라인의 앞과 중간과 뒤입니다.</p>
+    </div>
+  </section>
+
+  <!-- 4. 파이프라인 도표 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">03</span>전체 지도</p>
+    <h2>같은 스트림이 세 갈래로 쓰입니다</h2>
+    <div class="grow">
+      <svg viewBox="0 0 940 300" role="img" aria-label="센서에서 Core Motion으로 샘플이 흐르고 학습 경로와 실행 경로와 캐릭터 경로로 갈라지는 구조도">
+        <defs>
+          <marker id="kar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9" fill="none" stroke="#6e777f" stroke-width="1.4"/></marker>
+        </defs>
+        <rect class="d-box" x="16" y="96" width="150" height="70" rx="8"/>
+        <text class="d-t" x="91" y="126" text-anchor="middle">AirPods</text>
+        <text class="d-n" x="91" y="146" text-anchor="middle">관성 센서</text>
+        <rect class="d-dark" x="216" y="96" width="180" height="70" rx="8"/>
+        <text class="d-t d-on-dark" x="306" y="121" text-anchor="middle">Core Motion</text>
+        <text class="d-n d-on-dark-2" x="306" y="141" text-anchor="middle">초당 25샘플, 6채널</text>
+        <path class="d-line" d="M166,131 L212,131" marker-end="url(#kar1)"/>
+        <rect class="d-box-2" x="470" y="20" width="200" height="64" rx="8"/>
+        <text class="d-t" x="570" y="45" text-anchor="middle">CSV 데이터셋</text>
+        <text class="d-n" x="570" y="63" text-anchor="middle">라벨별 폴더</text>
+        <rect class="d-box-2" x="724" y="20" width="200" height="64" rx="8"/>
+        <text class="d-t" x="824" y="45" text-anchor="middle">Create ML</text>
+        <text class="d-n" x="824" y="63" text-anchor="middle">학습</text>
+        <path class="d-line" d="M396,110 L466,60" stroke-dasharray="5 4" marker-end="url(#kar1)"/>
+        <text class="d-n" x="415" y="70">학습 시점</text>
+        <path class="d-line" d="M670,52 L720,52" marker-end="url(#kar1)"/>
+        <rect class="d-box-2" x="470" y="120" width="200" height="70" rx="8"/>
+        <text class="d-t" x="570" y="145" text-anchor="middle">슬라이딩 윈도우</text>
+        <text class="d-n" x="570" y="165" text-anchor="middle">50칸 링 버퍼</text>
+        <rect class="d-box-oat" x="724" y="120" width="200" height="70" rx="8"/>
+        <text class="d-t" x="824" y="145" text-anchor="middle">Core ML 모델</text>
+        <text class="d-n" x="824" y="165" text-anchor="middle">라벨, 확률</text>
+        <path class="d-line" d="M396,140 L466,150" marker-end="url(#kar1)"/>
+        <text class="d-n" x="415" y="132">실행 시점</text>
+        <path class="d-line" d="M670,155 L720,155" marker-end="url(#kar1)"/>
+        <path class="d-line" d="M824,84 L824,116" stroke-dasharray="5 4" marker-end="url(#kar1)"/>
+        <text class="d-code" x="836" y="104">.mlmodel</text>
+        <rect class="d-box-2" x="470" y="220" width="200" height="64" rx="8"/>
+        <text class="d-t" x="570" y="245" text-anchor="middle">SceneKit 캐릭터</text>
+        <text class="d-n" x="570" y="263" text-anchor="middle">attitude로 직접 회전</text>
+        <rect class="d-box-2" x="724" y="220" width="200" height="64" rx="8"/>
+        <text class="d-t" x="824" y="245" text-anchor="middle">SwiftUI 표시</text>
+        <text class="d-n" x="824" y="263" text-anchor="middle">라벨 + 신뢰도</text>
+        <path class="d-line" d="M396,152 L466,245" marker-end="url(#kar1)"/>
+        <path class="d-line" d="M824,190 L824,216" marker-end="url(#kar1)"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 5. 신호 구분 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">04</span>Core Motion</p>
+    <h2>자세는 attitude, 동작은 가속도와 회전 속도</h2>
+    <div class="grow">
+      <div class="duo">
+        <div class="cell hi">
+          <h3>분류 특징으로 사용</h3>
+          <p><code>userAcceleration</code> 중력을 제외한 순수 가속도</p>
+          <p><code>rotationRate</code> 축별 회전 속도. 도리도리는 y축, 끄덕임은 x축이 진동합니다</p>
+        </div>
+        <div class="cell">
+          <h3>렌더링에만 사용</h3>
+          <p><code>attitude</code> 기준 좌표계 대비 절대 자세</p>
+          <p>분류에 넣으면 시작 자세가 다른 같은 동작을 다른 데이터로 학습하게 되어 일반화가 나빠집니다</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. 데이터 수집 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">05</span>데이터 수집</p>
+    <h2>라벨이 폴더 이름이 됩니다</h2>
+    <div class="grow">
+      <pre><code>TrainingData/
+├── yay/                 <span class="c-dim">폴더 이름이 곧 라벨</span>
+│   ├── session_01.csv
+│   └── session_02.csv
+└── nay/
+    └── session_01.csv
+
+AccX,AccY,AccZ,RotX,RotY,RotZ   <span class="c-dim">열 이름 = 모델 입력 이름</span>
+-0.0021,0.0134,-0.0087,0.0412,1.2033,0.0655</code></pre>
+      <p class="dim" style="margin-top:0.9rem;">품질을 좌우하는 것은 양보다 다양성과 경계 구간 처리입니다. 세션 앞뒤의 정지 구간을 제거하지 않으면 모델은 정지 상태 또한 동작으로 학습합니다.</p>
+    </div>
+  </section>
+
+  <!-- 7. Create ML -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">06</span>Create ML 학습</p>
+    <h2>직접 정하는 값은 사실상 두 개입니다</h2>
+    <div class="grow">
+      <table class="kv">
+        <thead><tr><th>파라미터</th><th>이 모델의 값</th><th>결정 기준</th></tr></thead>
+        <tbody>
+          <tr><td>Prediction Window</td><td><code>50</code></td><td>동작 한 사이클이 온전히 담기는 길이. 25Hz 기준 2초</td></tr>
+          <tr><td>Max Iterations</td><td><code>20</code></td><td>검증 정확도가 계속 오르는 상태로 끝나면 늘립니다</td></tr>
+        </tbody>
+      </table>
+      <p class="dim" style="margin-top:1.2rem;">내보낸 모델의 입력 이름과 윈도우 크기는 학습 CSV에 고정됩니다. 앱 상수와 불일치하면 예측이 실패합니다.</p>
+    </div>
+  </section>
+
+  <!-- 8. 슬라이딩 윈도우 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">07</span>앱 통합</p>
+    <h2>슬라이딩 윈도우가 반응 지연을 줄입니다</h2>
+    <div class="grow">
+      <div class="duo">
+        <div class="cell">
+          <h3>가득 찰 때만 예측</h3>
+          <p>50샘플이 모두 쌓여야 판정이 나옵니다</p>
+          <p><strong>최대 2초 지연</strong></p>
+        </div>
+        <div class="cell hi">
+          <h3>링 버퍼 + stride</h3>
+          <p>버퍼가 한 번 찬 뒤에는 10샘플마다 최근 2초 구간으로 예측합니다</p>
+          <p><strong>0.4초마다 새 판정</strong></p>
+        </div>
+      </div>
+      <p class="dim" style="margin-top:0.9rem;">겹치는 윈도우는 시간적으로 연속이 아니므로 LSTM 상태 되돌림 없이 매번 초기 상태로 판정합니다.</p>
+    </div>
+  </section>
+
+  <!-- 9. 스레딩 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">08</span>앱 통합</p>
+    <h2>기록과 예측은 직렬 큐, UI는 메인 큐</h2>
+    <div class="grow">
+      <pre><code>private let predictionQueue = DispatchQueue(label: "com.cmhp.prediction",
+                                            qos: .userInitiated)
+
+predictionQueue.async {
+    self.ringRotX[i] = rotationRate.x       <span class="c-dim">// 기록은 직렬 큐에서</span>
+    ...
+    if 조건 { self.activityPrediction() }   <span class="c-dim">// 예측도 같은 큐에서</span>
+}</code></pre>
+      <p class="dim" style="margin-top:0.9rem;">동시 큐에 기록을 위임하면 두 블록이 같은 인덱스에 동시에 기록하는 데이터 레이스가 발생합니다. 증상이 간헐적인 오판정이라 원인 특정이 어렵습니다.</p>
+    </div>
+  </section>
+
+  <!-- 10. 신뢰도 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">09</span>해석</p>
+    <h2>판정 보류는 모델이 아니라 앱이 만듭니다</h2>
+    <div class="grow">
+      <pre><code>let newActivity = probability >= 0.6
+    ? HeadActivity(label: label)    <span class="c-dim">// yay는 .nod, nay는 .shake</span>
+    : HeadActivity.unknown          <span class="c-dim">// 확신이 낮으면 보류</span></code></pre>
+      <p class="dim" style="margin-top:0.9rem;">두 라벨로 학습한 분류기는 입력이 무엇이든 반드시 둘 중 하나를 답합니다. <code>labelProbability</code>를 문턱값과 비교하는 계층을 앱에 두어야 정지 상태가 동작으로 표시되지 않습니다.</p>
+    </div>
+  </section>
+
+  <!-- 11. 렌더링 -->
+  <section class="slide">
+    <p class="slide-label"><span class="n">10</span>렌더링</p>
+    <h2>캐릭터는 판정과 무관하게 매 샘플 움직입니다</h2>
+    <div class="grow">
+      <pre><code>let rotation = float4x4(rotationMatrix: deviceMotion.attitude.rotationMatrix)
+headNode?.simdTransform = mirrorTransform * rotation * referenceFrame</code></pre>
+      <ul class="bullets" style="margin-top:1rem;">
+        <li><b>축 재배열과 반전</b><span>Core Motion과 SceneKit의 축 방향이 다르므로 회전 행렬을 재배열하고, 마주 보도록 x축을 반전합니다</span></li>
+        <li><b>기준 리셋</b><span>버튼을 누른 순간의 자세를 역행렬로 저장하면 그 자세가 새로운 정면이 됩니다</span></li>
+        <li><b>GPU 주의</b><span>실시간 렌더링 뷰 위에 반투명 블러를 겹치면 매 프레임 블러 연산이 추가됩니다</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 12. 마무리 -->
+  <section class="slide end-slide">
+    <p class="slide-label"><span class="n">11</span>정리</p>
+    <h2>어느 칸을 갈아 끼워도 구조는 유지됩니다</h2>
+    <div class="grow">
+      <p>센서가 숫자를 만들고, CSV가 라벨을 붙이고, Create ML이 패턴을 학습하고,
+      링 버퍼가 stride마다 모델에게 묻고, 문턱값이 판정을 거릅니다.</p>
+      <p class="dim">라벨을 늘리거나, 센서를 Apple Watch로 바꾸거나, 소리 분류로 바꾸어도
+      이 파이프라인의 형태는 그대로입니다.</p>
+      <p style="margin-top:1.5rem;"><a href="index.html" style="color:var(--accent-deep);">전체 튜토리얼 문서 보기 →</a></p>
+    </div>
+  </section>
+
+</div>
+
+<div class="hud">
+  <div class="hud-left">
+    <span class="hud-title">에어팟 센서로 머리 움직임 분류하기</span>
+  </div>
+  <div class="hud-right">
+    <a href="index.html">문서로 ↗</a>
+    <span class="hud-count" id="count">1 / 12</span>
+    <button type="button" id="prev" aria-label="이전 슬라이드">←</button>
+    <button type="button" id="next" aria-label="다음 슬라이드">→</button>
+  </div>
+</div>
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var count = document.getElementById("count");
+  var progress = document.getElementById("progress");
+  var i = 0;
+
+  var fromHash = parseInt(location.hash.slice(1), 10);
+  if (fromHash >= 1 && fromHash <= slides.length) i = fromHash - 1;
+
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) { s.classList.toggle("on", k === i); });
+    count.textContent = (i + 1) + " / " + slides.length;
+    progress.style.width = ((i + 1) / slides.length * 100) + "%";
+    try { history.replaceState(null, "", "#" + (i + 1)); } catch (e) {}
+  }
+
+  document.getElementById("next").addEventListener("click", function () { show(i + 1); });
+  document.getElementById("prev").addEventListener("click", function () { show(i - 1); });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(i + 1); }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(i - 1); }
+    if (e.key === "Home") { e.preventDefault(); show(0); }
+    if (e.key === "End") { e.preventDefault(); show(slides.length - 1); }
+  });
+
+  var touchX = null;
+  document.addEventListener("touchstart", function (e) { touchX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (touchX === null) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 48) show(dx < 0 ? i + 1 : i - 1);
+    touchX = null;
+  }, { passive: true });
+
+  show(i);
+})();
+</script>
+</body>
+</html>
